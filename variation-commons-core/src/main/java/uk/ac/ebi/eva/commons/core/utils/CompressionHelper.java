@@ -22,8 +22,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -34,44 +33,30 @@ public class CompressionHelper {
 
     public static byte[] gzip(String text) throws IOException {
         ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-        BufferedOutputStream bufferedOutputStream = new BufferedOutputStream(
-                new GZIPOutputStream(byteArrayOutputStream));
-
-        try {
-            bufferedOutputStream.write(text.getBytes());
-        } finally {
-            bufferedOutputStream.close();
+        try (BufferedOutputStream bufferedOutputStream = new BufferedOutputStream(
+                new GZIPOutputStream(byteArrayOutputStream))) {
+            bufferedOutputStream.write(text.getBytes(StandardCharsets.UTF_8));
         }
-
-        byte[] retval = byteArrayOutputStream.toByteArray();
-        byteArrayOutputStream.close();
-        return retval;
+        return byteArrayOutputStream.toByteArray();
     }
 
+    /**
+     * Decompress gzipped UTF-8 text.
+     * The stream is closed so that the native memory held by its {@link java.util.zip.Inflater} is released
+     * immediately: otherwise it is only released after the Inflater is garbage collected, which can let several GB of
+     * native memory accumulate when this method is called many times.
+     */
     public static String gunzip(byte[] value) throws IOException {
-        StringBuilder stringBuilder = new StringBuilder();
-        byte[] buffer = new byte[1024];
-        GZIPInputStream inputStream = new GZIPInputStream(new ByteArrayInputStream(value));
-        int length;
-        while ((length = inputStream.read(buffer)) > 0) {
-            stringBuilder.append(Charset.forName("UTF-8").decode(ByteBuffer.wrap(buffer)), 0, length);
+        try (GZIPInputStream inputStream = new GZIPInputStream(new ByteArrayInputStream(value))) {
+            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
         }
-        return stringBuilder.toString();
     }
 
     public static void uncompress(String inputCompressedFile, File outputFile) throws IOException {
-        GZIPInputStream gzipInputStream = new GZIPInputStream(new FileInputStream(inputCompressedFile));
-        FileOutputStream fileOutputStream = new FileOutputStream(outputFile);
-
-        byte[] buffer = new byte[1024];
-        final int offset = 0;
-        int length;
-        while ((length = gzipInputStream.read(buffer)) > 0) {
-            fileOutputStream.write(buffer, offset, length);
+        try (GZIPInputStream gzipInputStream = new GZIPInputStream(new FileInputStream(inputCompressedFile));
+             FileOutputStream fileOutputStream = new FileOutputStream(outputFile)) {
+            gzipInputStream.transferTo(fileOutputStream);
         }
-
-        gzipInputStream.close();
-        fileOutputStream.close();
     }
 
 }
